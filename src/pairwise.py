@@ -15,10 +15,8 @@
 import json, os, time
 import warnings
 import numpy as np
-import pandas as pd
 import torch
 from datetime import datetime
-from collections import Counter
 from pathlib import Path
 from sklearn.metrics import f1_score
 from dataclasses import dataclass, field
@@ -34,7 +32,6 @@ from trl import (
     get_kbit_device_map,
     get_peft_config,
     get_quantization_config,
-    setup_chat_format,
 )
 
 try:
@@ -161,13 +158,13 @@ class MoreScriptArguments(BaseScriptArguments):
     Extends TRL's ScriptArguments with custom parameters for inference.
     """
     inference_id_column: Optional[str] = field(
-        default="id",
+        default="elsa_id", # As in datasets/elsa_4splits
         metadata={"help": "Column name for text IDs in the inference split"}
     )
     inference_label_column: Optional[str] = field(
-        default="true_label",
+        default="true_sentiment_3", # As in datasets/elsa_4splits
         metadata={"help": "Column name for true labels in the inference split"}
-    ) 
+    )
     inference_splitname: Optional[str] = field(
         default="inference",
         metadata={"help": "Name of the inference split"}  
@@ -180,7 +177,8 @@ if __name__ == "__main__":
     training_args.gradient_checkpointing_kwargs = dict(use_reentrant=True) # Changed this when I got grad_norm nan
     torch_dtype = (
         model_args.torch_dtype if model_args.torch_dtype in ["auto", None] else getattr(torch, model_args.torch_dtype))
-    if WANDB:
+    USE_WANDB = WANDB and "wandb" in training_args.report_to # Only when asked for, with --report_to wandb
+    if USE_WANDB:
         run = wandb.init(
             project="Pairwise comparison classification", 
             name=f"{model_args.model_name_or_path}_{timestamp}_{slurm_job}" 
@@ -336,14 +334,15 @@ local_files_only=True)
         print("Failed to get torch.cuda.max_memory_allocated()")
 
 
-    try:
-        wandb.log({"max_GPU_memory": max_memory_gb})
-        wandb.finish()
-    except Exception as e: 
-        print("wandbfinish failed")
-        print(e)
+    if USE_WANDB:
+        try:
+            wandb.log({"max_GPU_memory": max_memory_gb})
+            wandb.finish()
+        except Exception as e:
+            print("wandbfinish failed")
+            print(e)
 
-print("Completed scr/rewardmodeling_std.py")
+print("Completed src/pairwise.py")
 
 
 

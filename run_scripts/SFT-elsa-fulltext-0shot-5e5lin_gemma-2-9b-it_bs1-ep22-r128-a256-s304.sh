@@ -11,15 +11,27 @@ module load pytorch/2.5
 
 
 # Set environment variables
-wandb_key=$(</users/rnningst/tokens/wandb)
-hf_token=$(</users/rnningst/tokens/hf)
-export WANDB_API_KEY="$wandb_key"
-export HF_TOKEN="$hf_token"
-export HF_HOME="/scratch/project_465002310/egilron/myhfhome"
+# Original setup on LUMI, kept for reference:
+# wandb_key=$(</users/rnningst/tokens/wandb)
+# hf_token=$(</users/rnningst/tokens/hf)
+# export WANDB_API_KEY="$wandb_key"
+# export HF_TOKEN="$hf_token"
+# export HF_HOME="/scratch/project_465002310/egilron/myhfhome"
+
+# Tokens. google/gemma-2-9b-it is gated: you need a Hugging Face token from an account that has accepted the gemma licence.
+# Either set HF_TOKEN (and WANDB_API_KEY, only needed with --report_to wandb) in your environment,
+# log in once with `hf auth login` (older versions: `huggingface-cli login`), or keep the tokens in files named hf and wandb in a folder given by TOKEN_DIR.
+if [ -n "${TOKEN_DIR:-}" ]; then
+    if [ -f "$TOKEN_DIR/hf" ]; then export HF_TOKEN=$(<"$TOKEN_DIR/hf"); fi
+    if [ -f "$TOKEN_DIR/wandb" ]; then export WANDB_API_KEY=$(<"$TOKEN_DIR/wandb"); fi
+fi
+# Models are downloaded to HF_HOME (default ~/.cache/huggingface). On LUMI, set it to a folder on /scratch, as home is small.
 export TRANSFORMERS_VERBOSITY="error"
-export HIP_VISIBLE_DEVICES=$ROCR_VISIBLE_DEVICES
-# export PYTORCH_HIP_ALLOC_CONF=expandable_segments:True # Was used during traoubleshooting but gives a warning
-export TORCH_COMPILE_DISABLE=1 # Neccessary for the inference script
+# export HIP_VISIBLE_DEVICES=$ROCR_VISIBLE_DEVICES # Original line. Without SLURM it set an empty value, which can hide AMD GPUs
+# AMD GPUs under SLURM: let HIP use the GPUs that SLURM assigned
+if [ -n "${ROCR_VISIBLE_DEVICES:-}" ]; then export HIP_VISIBLE_DEVICES=$ROCR_VISIBLE_DEVICES; fi
+# export PYTORCH_HIP_ALLOC_CONF=expandable_segments:True # Was used during troubleshooting but gives a warning
+export TORCH_COMPILE_DISABLE=1 # Necessary for the inference script
 
 get_script_path() {
     if [[ -n "${SLURM_JOB_ID:-}" ]]; then
@@ -43,9 +55,9 @@ else
     MODEL="$MODEL_NAME"
 fi
 
-# The above code takes the parameters setting indicated in the file name and assignes them to variables as coded in parse_bashparams.py. We expect informational first, then model, then parameters in the file name
+# The above code takes the parameters setting indicated in the file name and assigns them to variables as coded in parse_bashparams.py. We expect informational first, then model, then parameters in the file name
 
-# COnfigurations coded here:
+# Configurations coded here:
 DATASET="datasets/SFT_individual/elsa_fulltext_SFT_0sh_norw_p4nn.dataset" 
 DATASET_TEXT_FIELD="prompt"  # prompt for all datasets in datasets/SFT_individual
 OUTPUT_DIR=$(basename "$SCRIPT_PATH" .sh)
@@ -102,14 +114,13 @@ time python $SCRIPT \
     --apply_gemma_formatting
 
     #--lr_scheduler_type constant , linear , polynomial , cosine\
-echo "$SCRIPT completed. Preceeding to inference"
+echo "$SCRIPT completed. Proceeding to inference"
 echo "Branch: $(git branch --show-current), Commit: $(git rev-parse --short HEAD)"
 
 INFERENCE_SCRIPT="src/sft_inference.py"
 INFERENCE_SPLIT="dev"
-time python ${INFERENCE_SCRIPT} --model_root finetuned/${OUTPUT_DIR} --split ${INFERENCE_SPLIT}
+time python ${INFERENCE_SCRIPT} --model_root finetuned/${OUTPUT_DIR} --split ${INFERENCE_SPLIT} --dataset "$DATASET"
 
-INFERENCE_SPLIT="test
-"
-time python ${INFERENCE_SCRIPT} --model_root finetuned/${OUTPUT_DIR} --split ${INFERENCE_SPLIT}
+INFERENCE_SPLIT="test"
+time python ${INFERENCE_SCRIPT} --model_root finetuned/${OUTPUT_DIR} --split ${INFERENCE_SPLIT} --dataset "$DATASET"
 # We use TRL version 0.13.0, therefore not     --bnb_4bit_use_double_quant True \

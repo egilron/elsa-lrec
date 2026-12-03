@@ -3,8 +3,8 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from sklearn.metrics import f1_score
-from transformers import pipeline, AutoTokenizer, AutoModelForCausalLM
-from datasets import load_dataset, DatasetDict, load_from_disk
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from datasets import load_from_disk
 import torch, transformers
 
 torch.set_float32_matmul_precision('high')
@@ -61,8 +61,10 @@ def do_inference(model, tok, prompts):
     print(tok.decode(inputs['input_ids'][0]))
     return results
 
-def clean_predictions(gold, predictions):
-    categories = sorted(list(set(gold)))
+# The labels in the label column of datasets/SFT_individual. Change these for other datasets.
+LABELS = ["Negativt", "Nøytralt", "Positivt"]
+
+def clean_predictions(gold, predictions, categories=LABELS):
     # Getting what Norw and ENg has in common for Neutral
     # This code need to be altered to meet actual needs for other datasets.
     neutral_label = [c for c in categories if "tral" in c][0]
@@ -86,7 +88,7 @@ def clean_predictions(gold, predictions):
 
 def evaluate_inference(gold, predictions, metadata:dict):
     predictions = clean_predictions(gold, predictions)
-    categories = sorted(list(set(gold)))
+    categories = LABELS
     f1_dict = {cat: f1_score(gold, predictions, labels=[cat],average=None, zero_division=0)[0]  for cat in categories}
     f1_dict["weighted_avg"] = f1_score(gold, predictions, average='weighted')
 
@@ -119,7 +121,7 @@ if __name__ == "__main__":
                         default = "completion",
                         help= "Column header for the true label")
     parser.add_argument('--dataset',
-                        default = "datasets/SFT_individual/elsa_fulltext_SFT_0sh_norw_p4nn.dataset", 
+                        required=True,
                         help = "Relative path to dataset, like 'datasets/SFT_individual/elsa_fulltext_SFT_0sh_norw_p4nn.dataset'."
                                           
     )
@@ -193,7 +195,7 @@ if __name__ == "__main__":
             )
             try:
                 evaluate_inference(gold, predictions, metadata) 
-            except:
+            except Exception as e:
                 print("evaluation failed")
                 print(str(model_path))
                 print(e)

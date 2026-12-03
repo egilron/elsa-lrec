@@ -1,0 +1,2 @@
+{"Negative": 0.32432432432432434, "Neutral": 0.8246753246753247, "Positive": 0.6845637583892618, "weighted_avg": 0.7288135504313533, "experiment": "DEMO_1127_11_epoch_1", "timestamp": "202509090233"}
+{"Negative": 0.45714285714285713, "Neutral": 0.8484848484848485, "Positive": 0.7654320987654321, "weighted_avg": 0.7836057379917029, "experiment": "DEMO_1127_11_epoch_2", "timestamp": "202509090233"}
